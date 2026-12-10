@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visualizador de Conversas do WhatsApp</title>
+<style>
+:root{
+  --bar:#008069; --bar-text:#fff; --bg:#efeae2; --doodle:#000; --doodle-op:.06;
+  --in:#fff; --out:#d9fdd3; --text:#111b21; --time:#667781; --chip:#fff; --chip-text:#54656f;
+  --sys:#fff3c4; --link:#027eb5; --shadow:0 1px .5px rgba(11,20,26,.13);
+}
+@media (prefers-color-scheme: dark){
+  :root{--bar:#202c33; --bg:#0b141a; --doodle:#fff; --doodle-op:.04; --in:#202c33; --out:#005c4b;
+    --text:#e9edef; --time:#8696a0; --chip:#182229; --chip-text:#8696a0; --sys:#182229; --link:#53bdeb; --shadow:none}
+}
+*{box-sizing:border-box}
+html,body{height:100%;height:100dvh;margin:0;overscroll-behavior:none}
+body{font-family:"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--text);background:#d1d7db;display:flex;justify-content:center}
+.app{width:100%;max-width:980px;height:100%;display:flex;flex-direction:column;background:var(--bg);position:relative}
+header{background:var(--bar);color:var(--bar-text);display:flex;align-items:center;gap:12px;padding:10px 16px;flex-shrink:0;min-height:60px}
+.avatar{width:40px;height:40px;border-radius:50%;background:#dfe5e7;flex-shrink:0;display:grid;place-items:center;overflow:hidden}
+.avatar svg{width:28px;height:28px;fill:#fff;opacity:.9;background:#c3ccd0;border-radius:50%;padding:4px;width:40px;height:40px}
+.title{flex:1;min-width:0}
+.title b{display:block;font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title small{opacity:.75;font-size:13px}
+.controls{display:flex;align-items:center;gap:8px;font-size:13px}
+.controls select{background:rgba(255,255,255,.15);color:inherit;border:0;border-radius:6px;padding:6px 8px;font:inherit;max-width:150px}
+.controls select option{color:#111}
+.btn{background:#25d366;color:#05301a;border:0;border-radius:20px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer}
+.btn:hover{background:#20c25c}
+.btn.ghost{background:rgba(255,255,255,.15);color:inherit;font-weight:500;padding:7px 12px}
+.btn:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#chat{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 5% 20px;
+  background-color:var(--bg);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160' fill='none' stroke='%23808080' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round' opacity='.35'%3E%3Ccircle cx='24' cy='24' r='7'/%3E%3Cpath d='M70 18l6 12 13 2-9 9 2 13-12-6-12 6 2-13-9-9 13-2z' transform='translate(6 -4) scale(.8)'/%3E%3Cpath d='M118 20c8-8 20 2 12 12l-12 12-12-12c-8-10 4-20 12-12z' transform='scale(.8) translate(30 6)'/%3E%3Cpath d='M20 80h24v16H32l-8 8v-8h-4z'/%3E%3Ccircle cx='96' cy='92' r='4'/%3E%3Cpath d='M120 80l16 16M136 80l-16 16'/%3E%3Cpath d='M30 132q10-14 20 0t20 0'/%3E%3Crect x='98' y='122' width='22' height='16' rx='3'/%3E%3Cpath d='M136 126v14M129 133h14'/%3E%3C/svg%3E");
+  background-blend-mode:normal}
+#chat::before{content:"";position:fixed;inset:0;pointer-events:none}
+.chip{display:block;width:max-content;max-width:90%;margin:12px auto 8px;padding:5px 12px;border-radius:8px;background:var(--chip);color:var(--chip-text);font-size:12.5px;box-shadow:var(--shadow);text-align:center}
+.chip.sys{background:var(--sys);margin:6px auto;line-height:1.4;white-space:pre-wrap}
+.row{display:flex;margin-top:2px}
+.row.out{justify-content:flex-end}
+.row.first{margin-top:8px}
+.bubble{position:relative;max-width:min(75%,560px);padding:6px 8px 6px 9px;border-radius:8px;background:var(--in);box-shadow:var(--shadow);font-size:14.2px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.out .bubble{background:var(--out)}
+.row.first .bubble::before{content:"";position:absolute;top:0;width:10px;height:12px;background:inherit}
+.row.first:not(.out) .bubble{border-top-left-radius:0}
+.row.first:not(.out) .bubble::before{left:-8px;clip-path:polygon(100% 0,0 0,100% 100%)}
+.row.first.out .bubble{border-top-right-radius:0}
+.row.first.out .bubble::before{right:-8px;clip-path:polygon(0 0,100% 0,0 100%)}
+.who{display:block;font-weight:500;font-size:13px;margin-bottom:1px}
+.t{float:right;margin:7px 0 -4px 12px;font-size:11px;color:var(--time);display:inline-flex;align-items:center;gap:3px;user-select:none}
+.ticks{width:16px;height:11px;fill:#53bdeb}
+.media,.deleted{font-style:italic;color:var(--time)}
+.bubble a{color:var(--link)}
+.more{display:block;margin:6px auto 10px}
+header{flex-wrap:wrap}
+.controls{flex-wrap:wrap;justify-content:flex-end}
+.bubble.has-media{padding:3px 3px 6px;white-space:normal}
+.bubble.has-media .cap{padding:4px 6px 0;white-space:pre-wrap}
+.bubble.has-media .who{padding:3px 6px 0}
+.bubble.sticker{background:transparent;box-shadow:none}
+.bubble.sticker::before{display:none}
+.m-img,.m-vid{display:block;width:min(330px,70vw);max-height:420px;object-fit:cover;border-radius:6px;cursor:zoom-in;background:rgba(128,128,128,.2)}
+.m-vid{cursor:auto;object-fit:contain;background:#000}
+.m-img.stk{width:150px;object-fit:contain;background:none}
+.m-aud{display:block;width:min(290px,70vw);height:40px;margin:3px}
+.doc{display:flex;align-items:center;gap:10px;background:rgba(128,128,128,.15);border-radius:6px;padding:10px;min-width:220px;color:inherit;text-decoration:none}
+.doc .ic{font-size:26px}
+.doc b{display:block;font-weight:500;font-size:13.5px;overflow-wrap:anywhere}
+.doc small{color:var(--time);font-size:12px}
+.missing{padding:10px 12px;color:var(--time);font-style:italic;font-size:13px;overflow-wrap:anywhere}
+.t.foot{float:none;justify-content:flex-end;margin:2px 4px 0 0}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:grid;place-items:center;z-index:10;cursor:zoom-out}
+#lb img{max-width:94vw;max-height:94vh;border-radius:4px}
+[hidden]{display:none!important}
+.btn{min-height:42px}
+.native-only{display:none}
+body.native .native-only{display:block}
+body.native .web-only{display:none!important}
+#empty .box{max-height:100%;overflow-y:auto;width:100%}
+.copy{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 4px;font-size:14px;color:var(--chip-text)}
+.copy input{width:20px;height:20px;accent-color:#25d366}
+#libsTitle{font-size:14px;margin:22px 0 8px;color:var(--chip-text);font-weight:600;text-align:left}
+.lib{display:flex;gap:6px;margin-bottom:8px}
+.libopen{flex:1;min-width:0;text-align:left;background:rgba(128,128,128,.14);border:0;border-radius:10px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer}
+.libopen b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libopen small{color:var(--chip-text);font-size:12px}
+.libdel{border:0;border-radius:10px;background:rgba(128,128,128,.14);color:var(--chip-text);min-width:52px;font:inherit;font-size:13px;cursor:pointer}
+.status{margin-top:10px;font-size:13.5px;color:var(--chip-text);min-height:1em}
+.iconbtn{background:transparent;color:inherit;border:0;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;cursor:pointer;padding:0;flex-shrink:0}
+.iconbtn:hover{background:rgba(255,255,255,.15)}
+.iconbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.iconbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#searchbar{display:flex;align-items:center;gap:4px;padding:6px 10px;background:var(--chip);border-bottom:1px solid rgba(128,128,128,.25);flex-shrink:0}
+#searchbar input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:16px;padding:8px 6px}
+#qcount{font-size:12.5px;color:var(--chip-text);white-space:nowrap;padding:0 4px}
+#searchbar button{background:none;border:0;color:var(--chip-text);font-size:15px;width:38px;height:38px;border-radius:50%;cursor:pointer;flex-shrink:0}
+#searchbar button:hover:not(:disabled){background:rgba(128,128,128,.2)}
+#searchbar button:disabled{opacity:.35;cursor:default}
+mark{background:#fde68a;color:#111;border-radius:3px;padding:0 1px}
+mark.cur{background:#fb923c;outline:2px solid #fb923c}
+/* tela inicial */
+#empty{position:absolute;inset:60px 0 0;display:grid;place-items:center;padding:24px;text-align:center}
+#empty .box{background:var(--chip);border-radius:14px;padding:34px 28px;max-width:440px;box-shadow:0 2px 10px rgba(0,0,0,.12);border:2px dashed transparent}
+#empty .box{position:relative}
+.close{position:absolute;top:8px;right:8px;width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:var(--chip-text);font-size:24px;line-height:1;cursor:pointer}
+.close:hover{background:rgba(128,128,128,.2)}
+.close:focus-visible{outline:2px solid #25d366}
+#empty.drag .box{border-color:#25d366}
+#empty h1{font-size:20px;margin:0 0 10px;font-weight:600;color:var(--text)}
+#empty p{margin:0 0 20px;color:var(--chip-text);line-height:1.5;font-size:14.5px}
+.lock{font-size:12.5px;margin-top:16px!important;margin-bottom:0!important}
+#err{color:#c0392b;margin-top:12px;font-size:13.5px;min-height:1em}
+input[type=file]{display:none}
+@media (max-width:600px){#chat{padding:10px 8px 16px}.bubble{max-width:88%}.controls{width:100%;justify-content:space-between}.controls select{max-width:45vw}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="avatar"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-3 0-8 1.5-8 4v2h16v-2c0-2.5-5-4-8-4z"/></svg></div>
+    <div class="title"><b id="title">Visualizador de Conversas</b><small id="sub">Nenhuma conversa aberta</small></div>
+    <button class="iconbtn" id="qopen" aria-label="Pesquisar mensagens" title="Pesquisar (Ctrl+F)" hidden><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+    <button class="btn ghost" id="reopen" hidden>Abrir conversa</button>
+    <div class="controls" id="controls" hidden>
+      <label for="me">Eu sou:</label>
+      <select id="me"></select>
+      <button class="btn ghost web-only" id="addm">Adicionar mídias</button><button class="btn ghost web-only" id="addd">Pasta de mídias</button><button class="btn ghost" id="swap">Abrir outra conversa</button>
+    </div>
+  </header>
+
+  <div id="searchbar" role="search" hidden>
+    <input id="q" type="search" placeholder="Pesquisar mensagens" autocomplete="off" enterkeyhint="search" aria-label="Pesquisar mensagens">
+    <span id="qcount" aria-live="polite"></span>
+    <button id="qprev" aria-label="Resultado anterior (mais antigo)" title="Anterior (Enter)" disabled>&#9650;</button>
+    <button id="qnext" aria-label="Próximo resultado (mais recente)" title="Próximo (Shift+Enter)" disabled>&#9660;</button>
+    <button id="qclose" aria-label="Fechar pesquisa" title="Fechar (Esc)">&#10005;</button>
+  </div>
+  <main id="chat" aria-live="polite"></main>
+
+  <section id="empty">
+    <div class="box">
+      <button class="close" id="closeBox" aria-label="Fechar" title="Fechar">×</button>
+      <h1>Abra uma conversa exportada</h1>
+      <p class="web-only">Selecione o arquivo <b>.txt</b> exportado pelo WhatsApp (Mais opções › Exportar conversa). Para ver fotos, vídeos e áudios, escolha também os arquivos de mídia da mesma exportação, ou arraste a pasta inteira para cá.</p>
+      <div class="native-only">
+        <p>Escolha a pasta da exportação (com o <b>.txt</b> e as mídias). O app guarda o acesso e abre a conversa sozinho nas próximas vezes.</p>
+        <button class="btn" id="pickFolder">Escolher pasta</button>
+        <label class="copy"><input type="checkbox" id="copyChk"> Guardar uma cópia dentro do app</label>
+        <h2 id="libsTitle" hidden>Conversas salvas</h2>
+        <div id="libs"></div>
+        <div id="status" class="status" role="status"></div>
+      </div>
+      <button class="btn web-only" id="pick">Escolher arquivos</button>
+      <div id="err" role="alert"></div>
+      <p class="lock">O arquivo é lido apenas neste aparelho. Nada é enviado para a internet.</p>
+    </div>
+  </section>
+  <input type="file" id="file" multiple>
+  <input type="file" id="mfiles" multiple>
+  <input type="file" id="mdir" webkitdirectory>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const chat = $('#chat'), empty = $('#empty'), fileInput = $('#file');
+const COLORS = ['#1fa855','#d6336c','#e8590c','#7048e8','#0c8599','#c92a2a','#5c940d','#a61e4d','#1971c2','#b8860b'];
+const TICKS = '<svg class="ticks" viewBox="0 0 16 11"><path d="M11.07.65l-.48-.37a.4.4 0 00-.56.07L5.6 6.1 3.63 4.43a.4.4 0 00-.56.04l-.4.49a.4.4 0 00.04.56l2.6 2.2a.5.5 0 00.7-.07l5.1-6.4a.4.4 0 00-.04-.6zm4.1 0l-.48-.37a.4.4 0 00-.56.07L9.7 6.1l-.7-.6-.55.68 1.1.95a.5.5 0 00.7-.07l5.1-6.4a.4.4 0 00-.04-.6z"/></svg>';
+
+let messages = [], people = [], me = '', limit = 1500, locale = 'pt-BR';
+const media = new Map();
+
+/* ---------- Leitura do arquivo ---------- */
+function clean(s){ return s.replace(/[\u200e\u200f\u202a-\u202f\u00a0]/g, c => (c === '\u202f' || c === '\u00a0') ? ' ' : ''); }
+
+const START = /^\[?(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*([AaPp]\.?\s?[Mm]\.?)?\]?\s*(?:-\s*)?([\s\S]*)$/;
+
+function parse(text){
+  const raw = [];
+  for (const lineRaw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = clean(lineRaw), m = line.match(START);
+    if (m) raw.push({ a:+m[1], b:+m[2], y:+m[3], h:+m[4], min:+m[5], ap:m[6], rest:m[7] });
+    else if (raw.length) raw[raw.length-1].rest += '\n' + lineRaw.replace(/[\u200e\u200f]/g,'');
+  }
+  // dd/mm (padrão BR) ou mm/dd: se algum "segundo número" passar de 12, é mm/dd
+  const mdy = raw.some(r => r.b > 12) && !raw.some(r => r.a > 12);
+  return raw.map(r => {
+    let day = mdy ? r.b : r.a, mon = mdy ? r.a : r.b, y = r.y < 100 ? 2000 + r.y : r.y, h = r.h;
+    if (r.ap) { const pm = /p/i.test(r.ap); h = (h % 12) + (pm ? 12 : 0); }
+    const i = r.rest.indexOf(': ');
+    const sys = i < 0 || /\n/.test(r.rest.slice(0, i)) || i > 60;
+    return {
+      date: new Date(y, mon - 1, day, h, r.min),
+      sender: sys ? null : r.rest.slice(0, i).trim(),
+      text: sys ? r.rest.trim() : r.rest.slice(i + 2)
+    };
+  });
+}
+
+function load(file){
+  $('#err').textContent = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const msgs = parse(String(reader.result));
+    if (!msgs.length) {
+      $('#err').textContent = 'Não encontrei mensagens. Confirme se o arquivo é um .txt exportado do WhatsApp.';
+      return;
+    }
+    messages = msgs;
+    people = [...new Set(msgs.filter(m => m.sender).map(m => m.sender))];
+    const stem = file.name.replace(/\.txt$/i, '');
+    const t = stem.match(/(?:com|with|con|avec)\s+(.+)$/i);
+    $('#title').textContent = t ? t[1] : (people.length > 2 ? stem : people.join(', ') || stem);
+    updateSub();
+    const sel = $('#me');
+    sel.innerHTML = '';
+    people.forEach(p => sel.add(new Option(p, p)));
+    me = people.length > 1 ? people[people.length - 1] : (people[0] || '');
+    try { const sv = localStorage.getItem('me:' + $('#title').textContent); if (sv && people.includes(sv)) me = sv; } catch (e) {}
+    sel.value = me;
+    limit = 1500;
+    $('#searchbar').hidden = true; $('#q').value = ''; nq = ''; matches = []; matchSet = new Set(); cur = -1;
+    empty.hidden = true;
+    $('#reopen').hidden = true;
+    $('#controls').hidden = false;
+    $('#qopen').hidden = false;
+    render(true);
+  };
+  reader.onerror = () => { $('#err').textContent = 'Não foi possível ler o arquivo.'; };
+  reader.readAsText(file, 'UTF-8');
+}
+
+/* ---------- Renderização ---------- */
+const fmtDay = d => d.toLocaleDateString(locale, { day:'numeric', month:'long', year:'numeric' });
+const fmtTime = d => d.toLocaleTimeString(locale, { hour:'2-digit', minute:'2-digit' });
+const dayKey = d => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+const colorOf = n => COLORS[people.indexOf(n) % COLORS.length];
+
+function linkify(el, text){
+  const re = /(https?:\/\/[^\s<>]+)/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    el.append(text.slice(last, m.index));
+    const a = document.createElement('a');
+    a.href = m[1]; a.textContent = m[1]; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    el.append(a);
+    last = m.index + m[1].length;
+  }
+  el.append(text.slice(last));
+}
+
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+function render(toBottom, keepFrom){
+  const prevH = chat.scrollHeight;
+  chat.textContent = '';
+  const frag = document.createDocumentFragment();
+  const start = Math.max(0, messages.length - limit);
+  if (start > 0) {
+    const b = el('button', 'btn ghost more', 'Carregar mensagens anteriores (' + start.toLocaleString(locale) + ')');
+    b.style.color = 'var(--chip-text)'; b.style.background = 'var(--chip)';
+    b.onclick = () => { limit += 1500; render(false, true); };
+    frag.append(b);
+  }
+  let lastDay = '', lastSender = null;
+  const group = people.length > 2;
+  for (let i = start; i < messages.length; i++) {
+    const m = messages[i], k = dayKey(m.date);
+    if (k !== lastDay) { frag.append(el('div', 'chip', fmtDay(m.date))); lastDay = k; lastSender = null; }
+    if (!m.sender) { const sc = el('div', 'chip sys', m.text); sc.dataset.i = i; if (matchSet.has(i)) hl(sc); frag.append(sc); lastSender = null; continue; }
+    const isMe = m.sender === me, first = lastSender !== m.sender;
+    lastSender = m.sender;
+    const row = el('div', 'row' + (isMe ? ' out' : '') + (first ? ' first' : ''));
+    const bub = el('div', 'bubble');
+    if (!isMe && group && first) {
+      const w = el('span', 'who', m.sender); w.style.color = colorOf(m.sender); bub.append(w);
+    }
+    const t = m.text, att = attachment(t);
+    if (att) {
+      const mn = mediaNode(att.name);
+      bub.classList.add('has-media');
+      if (mn.sticker) bub.classList.add('sticker');
+      bub.append(mn.el);
+      if (att.caption) { const c = el('div', 'cap'); linkify(c, att.caption); bub.append(c); }
+      const time = el('div', 't foot', fmtTime(m.date));
+      if (isMe) time.insertAdjacentHTML('beforeend', TICKS);
+      bub.append(time);
+    } else {
+      const body = el('span');
+      if (/^<(m[ií]dia oculta|media omitted|arquivo omitido|anexado:.*)>$/i.test(t.trim()) || /\(arquivo anexado\)\s*$/i.test(t)) {
+        body.className = 'media'; body.textContent = '📎 ' + t.replace(/[<>]/g, '');
+      } else if (/^(esta mensagem foi apagada|você apagou esta mensagem|this message was deleted|you deleted this message)/i.test(t.trim())) {
+        body.className = 'deleted'; body.textContent = '🚫 ' + t;
+      } else linkify(body, t);
+      const time = el('span', 't', fmtTime(m.date));
+      if (isMe) time.insertAdjacentHTML('beforeend', TICKS);
+      bub.append(body, time);
+    }
+    row.dataset.i = i; if (matchSet.has(i)) hl(bub); row.append(bub); frag.append(row);
+  }
+  chat.append(frag);
+  chat.scrollTop = toBottom ? chat.scrollHeight : (keepFrom ? chat.scrollHeight - prevH : 0);
+}
+
+/* ---------- Mídia ---------- */
+const EXT = 'jpe?g|png|gif|webp|heic|mp4|mov|3gp|mkv|webm|avi|opus|ogg|oga|mp3|m4a|aac|amr|wav|pdf|docx?|xlsx?|pptx?|txt|csv|zip|rar|7z|vcf|apk|json|xml|html?';
+const ATT = new RegExp('^(?:<anexado:\\s*)?([^<>\\n]+?\\.(?:' + EXT + '))\\s*(?:\\(arquivo anexado\\)|\\(file attached\\)|>)?\\s*$', 'i');
+const WA_NAME = /^(IMG|VID|PTT|AUD|STK|DOC)-\d{8}-WA\d+|^\d{8}-(PHOTO|VIDEO|AUDIO|GIF|STICKER|DOCUMENT)-/i;
+
+// A 1ª linha da mensagem é o nome do arquivo; o que vier depois é a legenda.
+function attachment(t){
+  const nl = t.indexOf('\n'), first = (nl < 0 ? t : t.slice(0, nl)).trim();
+  const m = first.match(ATT);
+  if (!m) return null;
+  const name = m[1].trim();
+  const marked = /\(arquivo anexado\)|\(file attached\)|^<anexado:/i.test(first);
+  if (!(marked || WA_NAME.test(name) || media.has(name.toLowerCase()))) return null;
+  return { name, caption: nl < 0 ? '' : t.slice(nl + 1).trim() };
+}
+
+function fmtSize(n){ return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+
+function docCard(f, name){
+  const a = el('a', 'doc');
+  a.href = f.url;
+  if (/\.pdf$/i.test(name)) a.target = '_blank'; else a.download = name;
+  const ic = el('span', 'ic', /\.pdf$/i.test(name) ? '📕' : '📄');
+  const box = el('span'); box.append(el('b', '', name), el('small', '', fmtSize(f.size) + ' · clique para abrir'));
+  a.append(ic, box);
+  return a;
+}
+
+function mediaNode(name){
+  const f = media.get(name.toLowerCase());
+  if (!f) return { el: el('div', 'missing', '📎 ' + name + ' — arquivo de mídia não carregado') };
+  const ext = ((name.match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
+  let n, stk = false;
+  if (/^(jpe?g|png|gif|webp|heic)$/.test(ext)) {
+    stk = /^STK-|-STICKER-/i.test(name);
+    n = el('img', 'm-img' + (stk ? ' stk' : '')); n.src = f.url; n.alt = name; n.loading = 'lazy'; n.onclick = () => zoom(f.url);
+  } else if (/^(mp4|mov|3gp|webm|mkv|avi)$/.test(ext)) {
+    n = el('video', 'm-vid'); n.controls = true; n.preload = 'metadata'; n.src = f.url;
+  } else if (/^(opus|ogg|oga|mp3|m4a|aac|amr|wav)$/.test(ext)) {
+    n = el('audio', 'm-aud'); n.controls = true; n.preload = 'metadata'; n.src = f.url;
+  } else return { el: docCard(f, name) };
+  n.onerror = () => n.replaceWith(docCard(f, name)); // formato que o navegador não abre
+  return { el: n, sticker: stk };
+}
+
+function zoom(url){
+  const d = el('div'); d.id = 'lb';
+  const i = el('img'); i.src = url; d.append(i);
+  const close = () => { d.remove(); removeEventListener('keydown', k); };
+  const k = e => { if (e.key === 'Escape') close(); };
+  d.onclick = close; addEventListener('keydown', k);
+  document.body.append(d);
+}
+
+function addMedia(files){
+  for (const f of files) {
+    const key = f.name.toLowerCase();
+    if (media.has(key)) URL.revokeObjectURL(media.get(key).url);
+    const blob = /\.opus$/i.test(f.name) ? f.slice(0, f.size, 'audio/ogg; codecs=opus') : f;
+    media.set(key, { url: URL.createObjectURL(blob), size: f.size });
+  }
+}
+function clearMedia(){ media.forEach(v => URL.revokeObjectURL(v.url)); media.clear(); }
+
+function updateSub(){
+  if (!messages.length) return;
+  $('#sub').textContent = messages.length.toLocaleString(locale) + ' mensagens · ' + people.length + ' participante' + (people.length === 1 ? '' : 's')
+    + (media.size ? ' · ' + media.size.toLocaleString(locale) + ' arquivos de mídia' : '');
+}
+function refresh(){
+  if (!messages.length) return;
+  const st = chat.scrollTop; render(); chat.scrollTop = st; updateSub();
+}
+
+function handleFiles(list){
+  const files = [...list];
+  if (!files.length) return;
+  const txt = files.filter(f => /\.txt$/i.test(f.name));
+  const chatFile = txt.find(f => /whatsapp|conversa|chat/i.test(f.name)) ||
+                   (!messages.length ? txt.sort((a, b) => b.size - a.size)[0] : null);
+  if (chatFile && messages.length) clearMedia();
+  addMedia(files.filter(f => f !== chatFile));
+  if (chatFile) load(chatFile); else refresh();
+}
+
+async function entryFiles(entry){
+  if (entry.isFile) return new Promise(r => entry.file(f => r([f]), () => r([])));
+  const rd = entry.createReader(), out = [];
+  for (;;) {
+    const batch = await new Promise(r => rd.readEntries(r, () => r([])));
+    if (!batch.length) break;
+    for (const e of batch) out.push(...await entryFiles(e));
+  }
+  return out;
+}
+
+/* ---------- Pesquisa ---------- */
+let nq = '', matches = [], matchSet = new Set(), cur = -1, qTimer;
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); // ignora acentos e maiúsculas
+
+// trechos [início, fim) do texto original que casam com a pesquisa
+function ranges(text){
+  const out = [];
+  if (!nq) return out;
+  let n = '', map = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = norm(text[i]);
+    for (let j = 0; j < c.length; j++) { n += c[j]; map.push(i); }
+  }
+  let p = 0;
+  while ((p = n.indexOf(nq, p)) !== -1) { out.push([map[p], map[p + nq.length - 1] + 1]); p += nq.length; }
+  return out;
+}
+
+function hl(root){
+  const nodes = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) if (!n.parentElement.closest('.t,.who')) nodes.push(n);
+  for (const node of nodes) {
+    const rs = ranges(node.data);
+    if (!rs.length) continue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const [a, b] of rs) {
+      if (a > last) frag.append(node.data.slice(last, a));
+      const mk = document.createElement('mark');
+      mk.textContent = node.data.slice(a, b);
+      frag.append(mk);
+      last = b;
+    }
+    if (last < node.data.length) frag.append(node.data.slice(last));
+    node.replaceWith(frag);
+  }
+}
+
+function updateCount(){
+  $('#qcount').textContent = !nq ? '' : matches.length ? (cur + 1) + ' de ' + matches.length : 'Nenhum resultado';
+  $('#qprev').disabled = $('#qnext').disabled = !matches.length;
+}
+
+function go(idx, force){
+  cur = idx;
+  updateCount();
+  const target = cur >= 0 ? matches[cur] : -1;
+  const st = chat.scrollTop;
+  const outside = target >= 0 && target < Math.max(0, messages.length - limit);
+  if (force || outside) {
+    if (outside) limit = messages.length - target + 30; // carrega mensagens antigas até chegar no resultado
+    render();
+    chat.scrollTop = st;
+  }
+  chat.querySelectorAll('mark.cur').forEach(e => e.classList.remove('cur'));
+  if (target < 0) return;
+  const row = chat.querySelector('[data-i="' + target + '"]');
+  if (!row) return;
+  const mk = row.querySelector('mark');
+  if (mk) mk.classList.add('cur');
+  (mk || row).scrollIntoView({ block: 'center' });
+}
+
+function runSearch(){
+  nq = norm($('#q').value.trim());
+  matches = []; matchSet = new Set();
+  if (nq) {
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      if (m.n === undefined) m.n = norm(m.text);
+      if (m.n.includes(nq)) matches.push(i);
+    }
+    matchSet = new Set(matches);
+  }
+  go(matches.length - 1, true); // começa no resultado mais recente
+}
+
+function step(d){ if (matches.length) go((cur + d + matches.length) % matches.length); }
+
+function openSearch(){ $('#searchbar').hidden = false; $('#q').focus(); $('#q').select(); }
+function closeSearch(){
+  $('#searchbar').hidden = true;
+  $('#q').value = '';
+  const had = nq;
+  nq = ''; matches = []; matchSet = new Set(); cur = -1;
+  if (had) { const st = chat.scrollTop; render(); chat.scrollTop = st; }
+}
+
+/* ---------- Eventos ---------- */
+$('#qopen').onclick = () => $('#searchbar').hidden ? openSearch() : closeSearch();
+$('#qclose').onclick = closeSearch;
+$('#qprev').onclick = () => step(-1);
+$('#qnext').onclick = () => step(1);
+$('#q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(runSearch, 200); };
+$('#q').onkeydown = e => {
+  if (e.key === 'Enter') {
+    e.preventDefault(); clearTimeout(qTimer);
+    if (nq !== norm($('#q').value.trim())) runSearch(); else step(e.shiftKey ? 1 : -1);
+  } else if (e.key === 'Escape') closeSearch();
+};
+addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && messages.length) { e.preventDefault(); openSearch(); }
+});
+
+function closeBox(){ empty.hidden = true; $('#reopen').hidden = !!messages.length; }
+$('#closeBox').onclick = closeBox;
+$('#reopen').onclick = () => { empty.hidden = false; $('#reopen').hidden = true; };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !empty.hidden && !$('#lb')) closeBox(); });
+const open = inp => () => { inp.value = ''; inp.click(); };
+$('#pick').onclick = $('#swap').onclick = open(fileInput);
+$('#addm').onclick = open($('#mfiles'));
+$('#addd').onclick = open($('#mdir'));
+fileInput.onchange = () => handleFiles(fileInput.files);
+$('#mfiles').onchange = () => { addMedia([...$('#mfiles').files]); refresh(); };
+$('#mdir').onchange = () => { addMedia([...$('#mdir').files]); refresh(); };
+$('#me').onchange = e => { me = e.target.value; try { localStorage.setItem('me:' + $('#title').textContent, me); } catch (x) {} render(true); };
+['dragenter','dragover'].forEach(ev => addEventListener(ev, e => { e.preventDefault(); empty.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => addEventListener(ev, e => { e.preventDefault(); empty.classList.remove('drag'); }));
+addEventListener('drop', async e => {
+  const entries = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) handleFiles((await Promise.all(entries.map(entryFiles))).flat());
+  else handleFiles(e.dataTransfer.files);
+});
+
+/* ---------- App Android (pasta salva + abertura automática) ---------- */
+const NATIVE = typeof Android !== 'undefined';
+function renderLibs(libs){
+  const box = $('#libs'); box.textContent = '';
+  $('#libsTitle').hidden = !libs.length;
+  libs.forEach(l => {
+    const row = el('div', 'lib'), b = el('button', 'libopen'), d = el('button', 'libdel', '🗑');
+    b.append(el('b', '', l.name), el('small', '', l.copy ? 'Cópia guardada no app' : 'Vinculada à pasta'));
+    b.onclick = () => { $('#err').textContent = ''; $('#status').textContent = 'Abrindo…'; Android.openLibrary(l.id); };
+    d.setAttribute('aria-label', 'Remover'); let armed = false;
+    d.onclick = () => {
+      if (armed) return Android.removeLibrary(l.id);
+      armed = true; d.textContent = 'Remover?';
+      setTimeout(() => { armed = false; d.textContent = '🗑'; }, 3000);
+    };
+    row.append(b, d); box.append(row);
+  });
+}
+function openNative(d){
+  clearMedia();
+  d.files.forEach(f => media.set(f.n.toLowerCase(), { url: d.base + encodeURIComponent(f.n), size: f.s }));
+  fetch(d.base + encodeURIComponent(d.chat)).then(r => r.blob()).then(b => {
+    $('#status').textContent = ''; load(new File([b], d.chat));
+  }).catch(() => { empty.hidden = false; $('#err').textContent = 'Não consegui ler o arquivo da conversa.'; });
+}
+if (NATIVE) {
+  document.body.classList.add('native');
+  $('#swap').textContent = 'Conversas';
+  $('#swap').onclick = () => { empty.hidden = false; $('#reopen').hidden = true; };
+  $('#pickFolder').onclick = () => { $('#err').textContent = ''; Android.pickFolder($('#copyChk').checked); };
+  window.onNative = (ev, data) => {
+    if (ev === 'libraries') renderLibs(data);
+    else if (ev === 'opened') openNative(data);
+    else if (ev === 'status') $('#status').textContent = data;
+    else if (ev === 'error') { empty.hidden = false; $('#status').textContent = ''; $('#err').textContent = data; }
+  };
+  Android.ready();
+}
+</script>
+</body>
+</html>
